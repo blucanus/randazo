@@ -3,6 +3,7 @@
  * Los campos extra que se agregan al evento en el panel (ej. restricción alimentaria) se dibujan solos.
  * Invitaciones: el link del mail (?inv=token) trae nombre y apellido fijos; con "solo invitados"
  * el formulario se cierra si no hay link personal.
+ * WhatsApp: el link fijo /e/randazzo?wa=1 pide el DNI y, si es de un invitado, carga su nombre y sigue igual.
  */
 (function () {
   'use strict';
@@ -22,10 +23,12 @@
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   // ---- Invitación personal (?inv=token) ----
-  var INV = '', RESPUESTA = '';
+  var INV = '', RESPUESTA = '', pasoDni = false;
   try {
     var qs = new URLSearchParams(window.location.search);
     INV = (qs.get('inv') || '').trim();
+    // ?wa=1: link fijo de la plantilla de WhatsApp (no lleva token). El invitado se identifica con su DNI.
+    pasoDni = !INV && qs.has('wa');
     RESPUESTA = (qs.get('r') || '').trim().toLowerCase(); // "no" = botón "No asisto" del mail
   } catch (err) { INV = ''; }
   var invitacionOk = false;
@@ -227,7 +230,7 @@
       return;
     }
     if (INV && !iv) fijarNombre(false); // la plataforma no informó el invitado: formulario normal
-    if (iv && iv.usada) return cerrarFormulario('Esta invitación ya se usó', 'Ya hay una inscripción con este link. Revisá tu mail (y la carpeta de spam): ahí está tu confirmación.');
+    if (iv && iv.usada) return cerrarFormulario(porDni ? 'Ya estás inscripto/a' : 'Esta invitación ya se usó', 'Ya hay una inscripción con este ' + (porDni ? 'DNI' : 'link') + '. Revisá tu mail (y la carpeta de spam): ahí está tu confirmación.');
     if (iv) return cerrarFormulario('El link no es válido', 'Abrí de nuevo el botón “Sí, asisto” del mail de invitación.');
     if (solo) {
       if (eyebrow) eyebrow.textContent = 'Solo con invitación';
@@ -242,12 +245,56 @@
       var ev = (res && res.data) || {};
       extras = (ev.campos || []).filter(function (c) { return NATIVOS.indexOf(c.key) === -1; });
       extras.forEach(renderCampo);
-      aplicarInvitacion(ev);
+      if (!pasoDni) aplicarInvitacion(ev);
     })
     .catch(function () {
       extras = [];
       if (INV) fijarNombre(false);
     });
+
+  // ---- Acceso por DNI (link de WhatsApp) ----
+  // Primero se muestra solo el DNI; si está entre los invitados, sigue igual que con el link personal del mail.
+  var porDni = pasoDni, btnDni = null;
+
+  function buscarDni() {
+    var dni = onlyDigits(form.elements.dni.value);
+    setInvalid('dni', !rules.dni(dni));
+    if (!rules.dni(dni)) { form.elements.dni.focus(); return; }
+    alertBox.classList.remove('is-visible');
+    btnDni.disabled = true;
+    fetch('/api/invitaciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ accion: 'dni', slug: EVENT_SLUG, dni: dni })
+    })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .then(function (res) {
+        btnDni.disabled = false;
+        var iv = res && res.invitado;
+        if (!iv) return showAlert((res && res.message) || 'No pudimos buscar tu DNI. Probá de nuevo en unos minutos.');
+        pasoDni = false;
+        INV = iv.token || '';
+        form.classList.remove('is-dni');
+        btnDni.parentNode.removeChild(btnDni);
+        form.elements.dni.value = dni;
+        form.elements.dni.readOnly = true;
+        form.querySelector('[data-field="dni"]').classList.add('is-locked');
+        aplicarInvitacion({ invitado: iv });
+        if (!iv.usada) form.elements.email.focus();
+      })
+      .catch(function () {
+        btnDni.disabled = false;
+        showAlert('No pudimos conectarnos. Revisá tu conexión y probá de nuevo.');
+      });
+  }
+
+  if (pasoDni) {
+    form.classList.add('is-dni');
+    form.querySelector('.form__sub').textContent = 'Ingresá tu DNI para buscar tu invitación.';
+    btnDni = el('button', { type: 'button', 'class': 'btn btn--block' }, 'Continuar');
+    btnDni.addEventListener('click', buscarDni);
+    form.querySelector('[data-field="dni"]').insertAdjacentElement('afterend', btnDni);
+  }
 
   // ---- Validación y envío ----
   function validate() {
@@ -339,6 +386,7 @@
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
+    if (pasoDni) return buscarDni(); // Enter en el campo DNI
     cargaCampos.then(enviar);
   });
 })();

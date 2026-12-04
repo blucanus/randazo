@@ -147,8 +147,9 @@ textarea.field__input { height: auto; min-height: 104px; padding: 14px 16px; lin
 .field.is-locked .field__input { background-color: rgba(255, 255, 255, .5); border-style: dashed; font-weight: 700; cursor: not-allowed; padding-right: 44px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%232d2d2d' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4.5' y='10.5' width='15' height='10' rx='2'/%3E%3Cpath d='M8 10.5V7.5a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 16px center; }
 .field.is-locked .field__input:focus { border-color: var(--field-border); box-shadow: none; }
 .form.is-blocked > :not(.form__head):not(.form__blocked) { display: none; }
-/* Link de WhatsApp (?wa=1): primero solo el DNI y "Continuar" */
-.form.is-dni > :not(.form__head):not(.form__alert):not([data-field="dni"]):not([type="button"]) { display: none; }
+/* Links fijos de WhatsApp (?wa=1 / ?wa=tel): primero solo el DNI o el teléfono y "Continuar" */
+.form.is-paso > :not(.form__head):not(.form__alert):not(.is-paso-campo):not([type="button"]) { display: none; }
+.field.is-locked .field__group { opacity: .75; cursor: not-allowed; }
 .form__blocked { padding: 18px 20px; border-radius: 14px; background: rgba(255, 255, 255, .72); border: 1.5px solid var(--ink); }
 .form__blocked-title { margin: 0 0 6px; font-stretch: 75%; font-weight: 800; font-size: 19px; letter-spacing: .04em; text-transform: uppercase; }
 .form__blocked-text { margin: 0; font-size: 16px; line-height: 1.45; color: var(--muted-light); }

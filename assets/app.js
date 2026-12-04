@@ -54,8 +54,14 @@
     apellido: function (v) { return nombreFijo || v.trim().length >= 2; },
     dni: function (v) { var d = onlyDigits(v); return d.length >= 7 && d.length <= 8; },
     email: function (v) { return EMAIL_RE.test(v.trim()); },
-    whatsapp: function (v) { return onlyDigits(v).length === 10; }
+    whatsapp: function (v) { var n = onlyDigits(v).length; return esIntl(v) ? n >= 8 && n <= 15 : n === 10; }
   };
+  // Un número de otro país se escribe con + y el código de país; sin +, es argentino (10 dígitos).
+  function esIntl(v) { return /^\s*\+/.test(v); }
+  function telWa(v) { return (esIntl(v) ? '+' : '') + onlyDigits(v); }
+  form.elements.whatsapp.addEventListener('input', function () { // con +, el prefijo fijo +54 no va
+    form.querySelector('[data-field="whatsapp"]').classList.toggle('is-intl', esIntl(this.value));
+  });
 
   function setInvalid(name, invalid) {
     var wrap = form.querySelector('[data-field="' + name + '"]');
@@ -261,7 +267,7 @@
 
   function buscarInvitado() {
     var campo = paso, input = form.elements[campo], wrap = form.querySelector('[data-field="' + campo + '"]');
-    var valor = onlyDigits(input.value);
+    var valor = campo === 'whatsapp' ? telWa(input.value) : onlyDigits(input.value);
     setInvalid(campo, !rules[campo](valor));
     if (!rules[campo](valor)) { input.focus(); return; }
     alertBox.classList.remove('is-visible');
@@ -356,7 +362,7 @@
       apellido: form.elements.apellido.value.trim(),
       email: form.elements.email.value.trim().toLowerCase(),
       dni: onlyDigits(form.elements.dni.value),
-      whatsapp: '+549' + onlyDigits(form.elements.whatsapp.value)
+      whatsapp: esIntl(form.elements.whatsapp.value) ? telWa(form.elements.whatsapp.value) : '+549' + onlyDigits(form.elements.whatsapp.value)
     };
     if (invitacionOk) payload.inv = INV; // el servidor toma nombre y apellido de la invitación
     extras.forEach(function (c) {

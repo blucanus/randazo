@@ -4,6 +4,8 @@
  * Invitaciones: el link del mail (?inv=token) trae nombre y apellido fijos; con "solo invitados"
  * el formulario se cierra si no hay link personal.
  * WhatsApp: el link fijo /e/randazzo?wa=1 pide el DNI y, si es de un invitado, carga su nombre y sigue igual.
+ * /e/randazzo?wa=tel es para los invitados de los que solo se tiene el teléfono: pide el WhatsApp y, si está
+ * en la lista, abre el formulario completo (nombre y apellido los escribe la persona).
  */
 (function () {
   'use strict';
@@ -23,15 +25,15 @@
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   // ---- Invitación personal (?inv=token) ----
-  var INV = '', RESPUESTA = '', pasoDni = false;
+  var INV = '', RESPUESTA = '', paso = ''; // paso: campo que se pide primero ('dni' | 'whatsapp') con los links fijos
   try {
     var qs = new URLSearchParams(window.location.search);
     INV = (qs.get('inv') || '').trim();
-    // ?wa=1: link fijo de la plantilla de WhatsApp (no lleva token). El invitado se identifica con su DNI.
-    pasoDni = !INV && qs.has('wa');
+    // Links fijos de las plantillas de WhatsApp (no llevan token): ?wa=1 identifica por DNI, ?wa=tel por teléfono.
+    if (!INV && qs.has('wa')) paso = qs.get('wa') === 'tel' ? 'whatsapp' : 'dni';
     RESPUESTA = (qs.get('r') || '').trim().toLowerCase(); // "no" = botón "No asisto" del mail
   } catch (err) { INV = ''; }
-  var invitacionOk = false;
+  var invitacionOk = false, nombreFijo = false; // nombreFijo: la invitación trae nombre y apellido (no se editan)
 
   function fijarNombre(bloquear, nombre, apellido) {
     [['nombre', nombre], ['apellido', apellido]].forEach(function (par) {
@@ -48,8 +50,8 @@
   if (INV) fijarNombre(true);
 
   var rules = {
-    nombre: function (v) { return invitacionOk || v.trim().length >= 2; },
-    apellido: function (v) { return invitacionOk || v.trim().length >= 2; },
+    nombre: function (v) { return nombreFijo || v.trim().length >= 2; },
+    apellido: function (v) { return nombreFijo || v.trim().length >= 2; },
     dni: function (v) { var d = onlyDigits(v); return d.length >= 7 && d.length <= 8; },
     email: function (v) { return EMAIL_RE.test(v.trim()); },
     whatsapp: function (v) { return onlyDigits(v).length === 10; }
@@ -220,17 +222,18 @@
     var sub = form.querySelector('.form__sub');
     if (iv && iv.valida && !iv.usada) {
       invitacionOk = true;
-      fijarNombre(true, iv.nombre, iv.apellido);
+      nombreFijo = !!iv.nombre; // el invitado cargado solo con su teléfono escribe su nombre
+      fijarNombre(nombreFijo, iv.nombre, iv.apellido);
       if (eyebrow) eyebrow.textContent = 'Invitación personal';
       if (sub) sub.textContent = iv.prueba
         ? 'Invitación de prueba: así lo ve cada invitado. Este formulario no se envía.'
-        : 'Tu nombre ya está cargado. Completá tus datos y confirmá tu lugar.';
+        : nombreFijo ? 'Tu nombre ya está cargado. Completá tus datos y confirmá tu lugar.' : 'Completá tus datos y confirmá tu lugar.';
       // Con "Sí, asisto" va directo al formulario, aunque antes haya respondido que no
       if (RESPUESTA === 'no') mostrarNoAsisto(iv, !iv.rechazada);
       return;
     }
     if (INV && !iv) fijarNombre(false); // la plataforma no informó el invitado: formulario normal
-    if (iv && iv.usada) return cerrarFormulario(porDni ? 'Ya estás inscripto/a' : 'Esta invitación ya se usó', 'Ya hay una inscripción con este ' + (porDni ? 'DNI' : 'link') + '. Revisá tu mail (y la carpeta de spam): ahí está tu confirmación.');
+    if (iv && iv.usada) return cerrarFormulario(campoPaso ? 'Ya estás inscripto/a' : 'Esta invitación ya se usó', 'Ya hay una inscripción con este ' + (campoPaso === 'dni' ? 'DNI' : campoPaso ? 'teléfono' : 'link') + '. Revisá tu mail (y la carpeta de spam): ahí está tu confirmación.');
     if (iv) return cerrarFormulario('El link no es válido', 'Abrí de nuevo el botón “Sí, asisto” del mail de invitación.');
     if (solo) {
       if (eyebrow) eyebrow.textContent = 'Solo con invitación';
@@ -245,55 +248,62 @@
       var ev = (res && res.data) || {};
       extras = (ev.campos || []).filter(function (c) { return NATIVOS.indexOf(c.key) === -1; });
       extras.forEach(renderCampo);
-      if (!pasoDni) aplicarInvitacion(ev);
+      if (!paso) aplicarInvitacion(ev);
     })
     .catch(function () {
       extras = [];
       if (INV) fijarNombre(false);
     });
 
-  // ---- Acceso por DNI (link de WhatsApp) ----
-  // Primero se muestra solo el DNI; si está entre los invitados, sigue igual que con el link personal del mail.
-  var porDni = pasoDni, btnDni = null;
+  // ---- Acceso por DNI o por teléfono (links fijos de WhatsApp) ----
+  // Primero se muestra solo ese campo; si está entre los invitados, sigue igual que con el link personal del mail.
+  var campoPaso = paso, btnPaso = null;
 
-  function buscarDni() {
-    var dni = onlyDigits(form.elements.dni.value);
-    setInvalid('dni', !rules.dni(dni));
-    if (!rules.dni(dni)) { form.elements.dni.focus(); return; }
+  function buscarInvitado() {
+    var campo = paso, input = form.elements[campo], wrap = form.querySelector('[data-field="' + campo + '"]');
+    var valor = onlyDigits(input.value);
+    setInvalid(campo, !rules[campo](valor));
+    if (!rules[campo](valor)) { input.focus(); return; }
     alertBox.classList.remove('is-visible');
-    btnDni.disabled = true;
+    btnPaso.disabled = true;
+    var pedido = { accion: campo === 'dni' ? 'dni' : 'telefono', slug: EVENT_SLUG };
+    pedido[pedido.accion] = valor;
     fetch('/api/invitaciones', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ accion: 'dni', slug: EVENT_SLUG, dni: dni })
+      body: JSON.stringify(pedido)
     })
       .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
       .then(function (res) {
-        btnDni.disabled = false;
+        btnPaso.disabled = false;
         var iv = res && res.invitado;
-        if (!iv) return showAlert((res && res.message) || 'No pudimos buscar tu DNI. Probá de nuevo en unos minutos.');
-        pasoDni = false;
+        if (!iv) return showAlert((res && res.message) || 'No pudimos buscar tu invitación. Probá de nuevo en unos minutos.');
+        paso = '';
         INV = iv.token || '';
-        form.classList.remove('is-dni');
-        btnDni.parentNode.removeChild(btnDni);
-        form.elements.dni.value = dni;
-        form.elements.dni.readOnly = true;
-        form.querySelector('[data-field="dni"]').classList.add('is-locked');
+        form.classList.remove('is-paso');
+        btnPaso.parentNode.removeChild(btnPaso);
+        input.value = valor;
+        input.readOnly = true;
+        wrap.classList.remove('is-paso-campo');
+        wrap.classList.add('is-locked');
         aplicarInvitacion({ invitado: iv });
-        if (!iv.usada) form.elements.email.focus();
+        if (!iv.usada) form.elements[!iv.nombre ? 'nombre' : campo === 'dni' ? 'email' : 'dni'].focus();
       })
       .catch(function () {
-        btnDni.disabled = false;
+        btnPaso.disabled = false;
         showAlert('No pudimos conectarnos. Revisá tu conexión y probá de nuevo.');
       });
   }
 
-  if (pasoDni) {
-    form.classList.add('is-dni');
-    form.querySelector('.form__sub').textContent = 'Ingresá tu DNI para buscar tu invitación.';
-    btnDni = el('button', { type: 'button', 'class': 'btn btn--block' }, 'Continuar');
-    btnDni.addEventListener('click', buscarDni);
-    form.querySelector('[data-field="dni"]').insertAdjacentElement('afterend', btnDni);
+  if (paso) {
+    form.classList.add('is-paso');
+    form.querySelector('[data-field="' + paso + '"]').classList.add('is-paso-campo');
+    form.querySelector('.form__sub').textContent = paso === 'dni'
+      ? 'Ingresá tu DNI para buscar tu invitación.'
+      : 'Ingresá tu número de WhatsApp para buscar tu invitación.';
+    btnPaso = el('button', { type: 'button', 'class': 'btn btn--block' }, 'Continuar');
+    btnPaso.addEventListener('click', buscarInvitado);
+    form.querySelector('[data-field="' + paso + '"]').insertAdjacentElement('afterend', btnPaso);
   }
 
   // ---- Validación y envío ----
@@ -386,7 +396,7 @@
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    if (pasoDni) return buscarDni(); // Enter en el campo DNI
+    if (paso) return buscarInvitado(); // Enter en el campo del paso (DNI o WhatsApp)
     cargaCampos.then(enviar);
   });
 })();

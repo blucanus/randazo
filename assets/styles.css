@@ -150,6 +150,7 @@ textarea.field__input { height: auto; min-height: 104px; padding: 14px 16px; lin
 /* Links fijos de WhatsApp (?wa=1 / ?wa=tel): primero solo el DNI o el teléfono y "Continuar" */
 .form.is-paso > :not(.form__head):not(.form__alert):not(.is-paso-campo):not([type="button"]) { display: none; }
 .field.is-locked .field__group { opacity: .75; cursor: not-allowed; }
+.field.is-intl .field__prefix { display: none; }
 .form__blocked { padding: 18px 20px; border-radius: 14px; background: rgba(255, 255, 255, .72); border: 1.5px solid var(--ink); }
 .form__blocked-title { margin: 0 0 6px; font-stretch: 75%; font-weight: 800; font-size: 19px; letter-spacing: .04em; text-transform: uppercase; }
 .form__blocked-text { margin: 0; font-size: 16px; line-height: 1.45; color: var(--muted-light); }

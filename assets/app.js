@@ -33,17 +33,18 @@
     if (!INV && qs.has('wa')) paso = qs.get('wa') === 'tel' ? 'whatsapp' : 'dni';
     RESPUESTA = (qs.get('r') || '').trim().toLowerCase(); // "no" = botón "No asisto" del mail
   } catch (err) { INV = ''; }
-  var invitacionOk = false, nombreFijo = false; // nombreFijo: la invitación trae nombre y apellido (no se editan)
+  var invitacionOk = false, nombreFijo = false, apellidoFijo = false; // nombreFijo: la invitación trae nombre y apellido (no se editan)
 
   function fijarNombre(bloquear, nombre, apellido) {
     [['nombre', nombre], ['apellido', apellido]].forEach(function (par) {
       var input = form.elements[par[0]];
       var wrap = form.querySelector('[data-field="' + par[0] + '"]');
-      input.readOnly = bloquear;
-      input.setAttribute('aria-readonly', bloquear ? 'true' : 'false');
-      if (wrap) wrap.classList.toggle('is-locked', bloquear);
+      var lock = bloquear && par[1] !== ''; // invitado cargado sin apellido: lo escribe él
+      input.readOnly = lock;
+      input.setAttribute('aria-readonly', lock ? 'true' : 'false');
+      if (wrap) wrap.classList.toggle('is-locked', lock);
       if (par[1] != null) input.value = par[1];
-      input.placeholder = bloquear && par[1] == null ? 'Cargando…' : (par[0] === 'nombre' ? 'Tu nombre' : 'Tu apellido');
+      input.placeholder = lock && par[1] == null ? 'Cargando…' : (par[0] === 'nombre' ? 'Tu nombre' : 'Tu apellido');
     });
   }
   // Mientras se valida el link, nombre y apellido quedan bloqueados
@@ -51,7 +52,7 @@
 
   var rules = {
     nombre: function (v) { return nombreFijo || v.trim().length >= 2; },
-    apellido: function (v) { return nombreFijo || v.trim().length >= 2; },
+    apellido: function (v) { return apellidoFijo || v.trim().length >= 2; },
     dni: function (v) { var d = onlyDigits(v); return d.length >= 7 && d.length <= 8; },
     email: function (v) { return EMAIL_RE.test(v.trim()); },
     whatsapp: function (v) { var n = onlyDigits(v).length; return esIntl(v) ? n >= 8 && n <= 15 : n === 10; }
@@ -229,7 +230,8 @@
     if (iv && iv.valida && !iv.usada) {
       invitacionOk = true;
       nombreFijo = !!iv.nombre; // el invitado cargado solo con su teléfono escribe su nombre
-      fijarNombre(nombreFijo, iv.nombre, iv.apellido);
+      apellidoFijo = nombreFijo && !!iv.apellido;
+      fijarNombre(nombreFijo, iv.nombre, iv.apellido || '');
       if (eyebrow) eyebrow.textContent = 'Invitación personal';
       if (sub) sub.textContent = iv.prueba
         ? 'Invitación de prueba: así lo ve cada invitado. Este formulario no se envía.'
